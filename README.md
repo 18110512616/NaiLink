@@ -9,6 +9,7 @@
 - **首启不再自动注入分流预设**：全新安装只初始化默认模式与基础配置，不再自动生成“分流”路由和 AI / Netflix 群组；升级安装保留已有配置。
 - **连接检测国内项改为百度**：国内对照目标由阿里云改为 `https://www.baidu.com/robots.txt`；TCP 健康探测默认端点升级为 Cloudflare 加密 204（`https://cp.cloudflare.com/generate_204`），IPv4 / IPv6 竞速目标不变。
 - **初始化默认资源幂等**：向导重试时先按默认名回查已存在的配置 / 分流 / DNS / 分组并复用，不再重复创建；避免首启中断后留下孤儿记录，或分组重名撞唯一索引导致面板初始化失败。
+- **修正 daed 日志时间走 UTC**：daed 是 Go 程序，Go 只认 TZif 时区数据，而 OpenWrt 精简镜像里 `/etc/localtime` 只是一个指向 `/tmp/localtime` 的悬空链接（该文件仅在装有 zoneinfo 时才生成），Go 读不到就整段退回 UTC，日志时间比本地早 8 小时。现在包内自带 `Shanghai / Hong_Kong / Macau / Taipei` 的 TZif（`/usr/share/daed/tz/`），`daed.init` 启动时若发现 `/etc/localtime` 不是有效 TZif 就按 `system.@system[0].zonename` 补上，只写 `/etc/localtime`，不动 `/etc/TZ` 的 POSIX 串。
 
 > 各改动在源码中的具体位置、后端补丁与打包层结构，见文末[改造地图](#改造地图重新对接上游时从哪下手)。
 

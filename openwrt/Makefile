@@ -71,6 +71,13 @@ define Package/daed-router/install
 	$(LN) ../v2ray/geosite.dat $(1)/usr/share/daed/geosite.dat
 	$(LN) ../v2ray/geoip.dat $(1)/usr/share/daed/geoip.dat
 	echo '$(PKG_VERSION)-$(PKG_RELEASE)' > $(1)/usr/share/daed-router/version
+	# Go 只认 TZif：精简镜像没有 zoneinfo 时，daed 日志时间会退回 UTC（比本地早 8 小时）。
+	# 自带几个 +8 时区的 TZif，由 daed.init 在 /etc/localtime 失效时补上。
+	$(INSTALL_DIR) $(1)/usr/share/daed/tz
+	$(INSTALL_DATA) ./files/tz/Asia_Shanghai $(1)/usr/share/daed/tz/Asia_Shanghai
+	$(INSTALL_DATA) ./files/tz/Asia_Hong_Kong $(1)/usr/share/daed/tz/Asia_Hong_Kong
+	$(INSTALL_DATA) ./files/tz/Asia_Macau $(1)/usr/share/daed/tz/Asia_Macau
+	$(INSTALL_DATA) ./files/tz/Asia_Taipei $(1)/usr/share/daed/tz/Asia_Taipei
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/keep-daed $(1)/lib/upgrade/keep.d/daed-router
 endef
