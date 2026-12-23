@@ -9,10 +9,11 @@
 - **首启不再自动注入分流预设**：全新安装只初始化默认模式与基础配置，不再自动生成“分流”路由和 AI / Netflix 群组；升级安装保留已有配置。
 - **连接检测国内项改为百度**：国内对照目标由阿里云改为 `https://www.baidu.com/robots.txt`；TCP 健康探测默认端点升级为 Cloudflare 加密 204（`https://cp.cloudflare.com/generate_204`），IPv4 / IPv6 竞速目标不变。
 - **初始化默认资源幂等**：向导重试时先按默认名回查已存在的配置 / 分流 / DNS / 分组并复用，不再重复创建；避免首启中断后留下孤儿记录，或分组重名撞唯一索引导致面板初始化失败。
+- **修正 daed 日志时间走 UTC**：daed 是 Go 程序，Go 只认 TZif 时区数据，而 OpenWrt 精简镜像里 `/etc/localtime` 只是一个指向 `/tmp/localtime` 的悬空链接（该文件仅在装有 zoneinfo 时才生成），Go 读不到就整段退回 UTC，日志时间比本地早 8 小时。现在包内自带 `Shanghai / Hong_Kong / Macau / Taipei` 的 TZif（`/usr/share/daed/tz/`），`daed.init` 启动时若发现 `/etc/localtime` 不是有效 TZif 就按 `system.@system[0].zonename` 补上，只写 `/etc/localtime`，不动 `/etc/TZ` 的 POSIX 串。
 
 > 各改动在源码中的具体位置、后端补丁与打包层结构，见文末[改造地图](#改造地图重新对接上游时从哪下手)。
 
-## 0.6.97 同步上游 0.6.94
+## 0.6.98 同步上游 0.6.94
 
 合并上游 `slobys/NaiLink` 0.6.94 的稳定内核跟踪与在线内核更新能力，保留本分支已有精简与修复：
 
@@ -72,7 +73,7 @@ nl=$(uclient-fetch -O- https://raw.githubusercontent.com/18110512616/NaiLink/mai
 curl -fsSL https://raw.githubusercontent.com/18110512616/NaiLink/main/openwrt/install.sh | sh -s -- --install
 ```
 
-本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.97) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
+本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.98) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
 
 兼容性、内存占用与故障排查可参考仓内文档：[OpenWrt 说明](openwrt/README.md) · [验证记录](openwrt/VALIDATION.md) · [普通 Linux / Docker](docs/getting-started.md)。
 
@@ -195,6 +196,13 @@ GitHub 的 Download ZIP 不包含后端子模块；已有工作区运行 `git su
 - **根因**：`routerCurrentGeodataIdentity` 的搜索目录列表遗漏了 `geodata/current`，与内核实际加载规则库的路径（`prepare-wing.py` 注入的 `cfgDir/geodata/current`）不一致。
 - **代码兜底**：身份指纹搜索目录补入 `geodata/current`，受管批次的 `geosite.dat` / `geoip.dat` 参与修订指纹；批次更新后能正确使配置计划失效并触发重载。
 - **边界说明**：面板连接检测的域名解析在 dae 内核模式下走系统 resolver（上游 dae-wing 既有行为，本仓不改）；路由器系统 dnsmasq 的上游 DoH 属于固件/系统层配置，不在本仓管辖范围。
+
+### 7.2 daed 日志时间退回 UTC（0.6.97）
+
+- **现象**：`/var/log/daed/daed.log` 的时间戳比路由器本地时间早 8 小时（例如本地 06:36 时日志写 `22:36`），排查「几点重载、几点掉线」时极易错位。
+- **根因**：`daed` 是 Go 程序，`time.Local` 取进程启动时读到的 TZif 时区数据；OpenWrt 的 `/etc/localtime` 是指向 `/tmp/localtime` 的符号链接，而 `/tmp/localtime` 只在 `system.@system[0].zonename` 有值且 `/usr/share/zoneinfo/<zonename>` 存在时才由 `/etc/init.d/system` 生成。精简镜像不带 zoneinfo，链接悬空 → Go 读不到 → 整段退回 UTC。系统时钟本身（`date`、NTP）一直准，走 musl 的程序不受影响。
+- **代码兜底**：包内新增 `files/tz/`（`Asia_Shanghai` / `Asia_Hong_Kong` / `Asia_Macau` / `Asia_Taipei` 的 TZif，561~1233 字节），安装到 `/usr/share/daed/tz/`；`daed.init` 在 `start_service` 前执行 `ensure_localtime`，仅当 `/etc/localtime` 不是有效 TZif 且 `zonename` 命中已打包时区时写入该文件。
+- **边界说明**：只写 `/etc/localtime`，不碰 `/etc/TZ` 的 POSIX 串。若改为把 `/tmp/localtime` 链到 `/usr/share/zoneinfo/<zone>`，`/etc/init.d/system` 会顺手 `rm -f /tmp/TZ`，而 `/etc/TZ` 正是链到 `/tmp/TZ`，busybox（musl）读不了 TZif 反而会退回 UTC——一边 TZif、一边 POSIX 串各走各的格式才安全。已是有效 TZif 时函数直接返回，重复启动无副作用。
 
 ### 8. 全新对接上游的推荐顺序
 

@@ -7,7 +7,7 @@ on:
     inputs:
       version:
         description: 'Package version (X.Y.Z), must match source'
-        default: '0.6.97'
+        default: '0.6.98'
         required: true
       publish:
         description: 'After all checks, publish a public release (main only)'
@@ -106,6 +106,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch' || inputs.core_candidate
         with:
+          retention-days: 1
           name: openwrt-web
           path: apps/web/dist-openwrt/
 
@@ -126,6 +127,7 @@ jobs:
         run: python3 openwrt/singbox.py --cpu '${{ matrix.cpu }}' --work /tmp/nailink-core-build --output .build/optional-core --verify-pins
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: openwrt-core-${{ matrix.cpu }}
           path: .build/optional-core/
 
@@ -142,6 +144,7 @@ jobs:
         run: python3 scripts/reuse-protocol-extension.py --cpu '${{ matrix.cpu }}' --output .build/extra-core
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: openwrt-core-extra-${{ matrix.cpu }}
           path: .build/extra-core/
 
@@ -158,6 +161,7 @@ jobs:
         run: python3 openwrt/mihomo.py --cpu '${{ matrix.cpu }}' --work /tmp/nailink-mihomo-build --output .build/mihomo-core --verify-pins
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: openwrt-core-mihomo-${{ matrix.cpu }}
           path: .build/mihomo-core/
 
@@ -187,6 +191,7 @@ jobs:
           python3 openwrt/core-updates-build.py --engine '${{ matrix.engine }}' --cpu '${{ matrix.cpu }}' --work /tmp/nailink-core-update --output .build/reviewed-cores "${options[@]}"
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: reviewed-core-${{ matrix.engine }}-${{ matrix.cpu }}
           path: .build/reviewed-cores/*.tar.gz
 
@@ -363,6 +368,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !inputs.core_candidate }}
         with:
+          retention-days: 1
           name: openwrt-runtime-${{ matrix.cpu }}
           path: .build/runtime/
       - name: Record verified candidate inputs and checksums
@@ -374,6 +380,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: matrix.cpu == 'x86_64' && inputs.core_candidate
         with:
+          retention-days: 1
           name: verified-core-candidate
           path: |
             .build/verified-core-candidate/
@@ -431,6 +438,7 @@ jobs:
           sudo env DAED_TEST_ROOTFS=/tmp/daed-rootfs DAED_TEST_APK=/tmp/daed-sdk/apk-x86_64/staging_dir/host/bin/apk DAED_TEST_LUCI_PROXY="$PWD/.build/runtime/luci-proxy" DAED_TEST_GEODATA_PROBE="$PWD/.build/runtime/geodata-probe" python3 -m unittest discover -s tests/openwrt -v
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: openwrt-packages-${{ matrix.target }}
           path: .build/packages/
 
@@ -489,6 +497,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
+          retention-days: 1
           name: kernel-preflight-${{ matrix.cpu }}
           path: .build/kernel-vm/*.log
 
@@ -538,10 +547,12 @@ jobs:
           cp .build/release/SHA256SUMS .build/release/SOURCE_COMMIT.txt .build/router-verification/
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: naiLink-router-verification-${{ inputs.version }}
           path: .build/router-verification/
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: daed-openwrt-${{ inputs.version }}
           path: .build/release/
 
