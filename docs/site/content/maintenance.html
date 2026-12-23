@@ -11,11 +11,17 @@
 </p>
 <h2 id="current-version">v$version 更新与验证范围</h2>
 <p>
-  v$version 优化 IPv6 网页分流、节点引导 DNS 和 mihomo 域名转发。<a
+  v$version 基于上游 0.6.94 的稳定内核更新能力：定期跟踪 sing-box 和 mihomo
+  官方稳定版，兼容验证通过后提供在线更新；当前内核可在原接管方式下更新并在失败时回退。<a
     href="https://github.com/18110512616/NaiLink/releases/tag/$release"
     >查看正式版与安装包</a
   >。
 </p>
+<p>
+  在 OpenWrt 25.12.6 的 NanoPi R4S 上验证了两套真实内核更新、启动失败回退与 HTTPS。候选 ARM64 APK 从 0.6.93
+  升级后，面板、局域网联网和原配置均已核验。
+</p>
+<h3 id="ipv6-release">0.6.89 的 IPv6 验证</h3>
 <ul>
   <li>
     新建常用分流预设在 CN 直连前补齐 Google、YouTube、GitHub 的 IPv6

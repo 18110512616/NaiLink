@@ -131,6 +131,35 @@ func (m *maintenanceManager) installedCoreVersion(engine string) string {
 	}
 	return ""
 }
+
+// Each LuCI status request invokes a fresh helper process. Cache only the
+// verified display value across requests; installation and startup still
+// independently validate the executable and receipt.
+func (m *maintenanceManager) reportedCoreVersion(engine, binary string) string {
+	key := routercore.CoreBinaryIdentity(binary)
+	if key == "missing" || key == "unknown" {
+		return ""
+	}
+	path := filepath.Join(m.stateDir, "core-version-"+engine+".json")
+	var cached struct {
+		Adapter  int    `json:"adapter"`
+		Identity string `json:"identity"`
+		Version  string `json:"version"`
+	}
+	if readMaintenanceJSON(path, &cached) == nil && cached.Adapter == routercore.AdapterRevision &&
+		cached.Identity == key && routercore.ValidCoreVersion(engine, cached.Version) {
+		return cached.Version
+	}
+	version := m.installedCoreVersion(engine)
+	if routercore.CoreBinaryIdentity(binary) != key {
+		return ""
+	}
+	if version != "" {
+		cached.Adapter, cached.Identity, cached.Version = routercore.AdapterRevision, key, version
+		_ = writeMaintenanceJSON(path, cached)
+	}
+	return version
+}
 func validateCoreCatalog(c coreUpdateCatalog, engine, arch string) (checkedCoreUpdate, error) {
 	if c.Schema != 1 || !coreReleaseTag.MatchString(c.Release) {
 		return checkedCoreUpdate{}, errors.New("invalid_release")
@@ -210,8 +239,8 @@ func (m *maintenanceManager) updateOptionalCore(ctx context.Context, job *mainte
 	if err != nil {
 		return errors.New("unsafe_state")
 	}
-	if state.Current == engine || state.Phase == "switching" {
-		return errors.New("core_update_active")
+	if state.Phase == "switching" || state.UpdatingBinary {
+		return errors.New("busy")
 	}
 	binary, args := m.corePath(), []string{"version"}
 	if engine == "mihomo" {
@@ -236,9 +265,17 @@ func (m *maintenanceManager) updateOptionalCore(ctx context.Context, job *mainte
 		return err
 	}
 	archive := filepath.Join(directory, "core.tar.gz")
-	address := "https://github.com/slobys/NaiLink/releases/download/" + c.Release + "/" + c.Asset.Archive
-	if err = m.fetch(ctx, address, archive, 128<<20); err != nil {
-		return errors.New(downloadFailureCode(err))
+	var downloadErr error
+	for _, address := range []string{
+		"https://github.com/slobys/NaiLink/releases/download/" + c.Release + "/" + c.Asset.Archive,
+		"https://github.com/18110512616/NaiLink/releases/download/" + c.Release + "/" + c.Asset.Archive,
+	} {
+		if downloadErr = m.fetch(ctx, address, archive, 128<<20); downloadErr == nil {
+			break
+		}
+	}
+	if downloadErr != nil {
+		return errors.New(downloadFailureCode(downloadErr))
 	}
 	// Compressed archives are regular files but not executable; hash directly.
 	archiveDigest, err := routercore.BinarySHA256(archive)
@@ -279,17 +316,59 @@ func (m *maintenanceManager) updateOptionalCore(ctx context.Context, job *mainte
 	if err != nil {
 		return errors.New("invalid_release")
 	}
+	receipt := routercore.CoreReceipt{Engine: engine, Version: c.Version, SHA256: digest, MinAdapter: c.MinAdapter, MaxAdapter: c.MaxAdapter}
+	state, err = routercore.ReadState(m.configDir)
+	if err != nil || state.Phase == "switching" || state.UpdatingBinary {
+		return errors.New("busy")
+	}
+	if state.Current == engine {
+		return m.activateCoreUpdate(ctx, job, binary, path, receipt)
+	}
 	lock, err := routercore.LockBinary(binary, true)
 	if err != nil {
 		return errors.New("busy")
 	}
 	defer lock.Close()
 	state, err = routercore.ReadState(m.configDir)
-	if err != nil || state.Current == engine || state.Phase == "switching" {
-		return errors.New("core_update_active")
+	if err != nil || state.Current == engine || state.Phase == "switching" || state.UpdatingBinary {
+		return errors.New("busy")
 	}
-	if err = publishCoreUpdate(binary, path, routercore.CoreReceipt{Engine: engine, Version: c.Version, SHA256: digest, MinAdapter: c.MinAdapter, MaxAdapter: c.MaxAdapter}, job.ID); err != nil {
+	if err = publishCoreUpdate(binary, path, receipt, job.ID); err != nil {
 		return err
+	}
+	_ = os.Remove(filepath.Join(m.stateDir, "core-plan.json"))
+	return nil
+}
+
+func (m *maintenanceManager) activateCoreUpdate(ctx context.Context, job *maintenanceJob, binary, path string, receipt routercore.CoreReceipt) error {
+	if !routercore.ValidCoreUpdateID(job.ID) {
+		return errors.New("invalid_core_request")
+	}
+	candidate := routercore.CoreUpdateCandidate(binary, job.ID)
+	if err := os.Link(path, candidate); err != nil {
+		return errors.New("state_failed")
+	}
+	defer os.Remove(candidate)
+	data, _ := json.Marshal(receipt)
+	receiptPath := routercore.ReceiptPath(candidate)
+	if err := routercore.Write(receiptPath, data); err != nil {
+		return errors.New("state_failed")
+	}
+	defer os.Remove(receiptPath)
+	job.Target = receipt.Engine
+	if err := m.save(job, "switching"); err != nil {
+		return err
+	}
+	var result struct{ ActivateCoreUpdate int32 }
+	query := `mutation {activateCoreUpdate(target:"` + receipt.Engine + `",operation:"` + job.ID + `")}`
+	if err := m.graph(ctx, query, &result); err != nil {
+		if err.Error() == "apply_failed" {
+			return errors.New("core_request_failed")
+		}
+		return err
+	}
+	if result.ActivateCoreUpdate != 1 {
+		return errors.New("core_not_ready")
 	}
 	_ = os.Remove(filepath.Join(m.stateDir, "core-plan.json"))
 	return nil

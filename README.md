@@ -1,4 +1,4 @@
-<p align="center">适用于 OpenWrt / ImmortalWrt / iStoreOS 的代理管理面板，基于 <a href="https://github.com/slobys/NaiLink">slobys/NaiLink</a> 0.6.92 二次精简。</p>
+<p align="center">适用于 OpenWrt / ImmortalWrt / iStoreOS 的代理管理面板，基于 <a href="https://github.com/slobys/NaiLink">slobys/NaiLink</a> 0.6.94 二次精简。</p>
 
 管理节点、订阅和群组，测试节点延迟，查看实时流量，配置 DNS 与路由；沿用路由器 LuCI 登录授权，无需另设账户。本分支在保持后端能力不变的前提下，精简了面板上不常用的入口与首启预设。
 
@@ -11,6 +11,15 @@
 - **初始化默认资源幂等**：向导重试时先按默认名回查已存在的配置 / 分流 / DNS / 分组并复用，不再重复创建；避免首启中断后留下孤儿记录，或分组重名撞唯一索引导致面板初始化失败。
 
 > 各改动在源码中的具体位置、后端补丁与打包层结构，见文末[改造地图](#改造地图重新对接上游时从哪下手)。
+
+## 0.6.97 同步上游 0.6.94
+
+合并上游 `slobys/NaiLink` 0.6.94 的稳定内核跟踪与在线内核更新能力，保留本分支已有精简与修复：
+
+- `core-upstream.yml` 每天检查 sing-box / mihomo 官方稳定版，固定源码并在 CI 做兼容验证；通过后可发布已验证内核并更新 `openwrt/core-updates.json`。
+- 正在运行的 sing-box / mihomo 可在原接管方式下直接更新，新版启动或联网检查失败时自动回退。
+- 面板缓存已校验的内核版本、降低连接表采样频率，运行概况流量统计改为共享流采样，减少查询开销。
+- 本分支仍不恢复顶部多内核切换入口和群组“常用分流”按钮，相关前端裁剪保持不变。
 
 ## 功能现状
 
@@ -63,7 +72,7 @@ nl=$(uclient-fetch -O- https://raw.githubusercontent.com/18110512616/NaiLink/mai
 curl -fsSL https://raw.githubusercontent.com/18110512616/NaiLink/main/openwrt/install.sh | sh -s -- --install
 ```
 
-本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.96) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
+本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.97) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
 
 兼容性、内存占用与故障排查可参考仓内文档：[OpenWrt 说明](openwrt/README.md) · [验证记录](openwrt/VALIDATION.md) · [普通 Linux / Docker](docs/getting-started.md)。
 
@@ -171,7 +180,7 @@ GitHub 的 Download ZIP 不包含后端子模块；已有工作区运行 `git su
 
 - 主工作流 `.github/workflows/openwrt.yml`：仅 `workflow_dispatch` 手动触发；push / PR 不自动出包。输入项：`version`（须与源码一致）、`publish`（仅 `main` 可正式发布）、`verified_run`（复用已验证历史产物）。
 - 流程：单测 / shellcheck / UI 测试 → 内核探针 → 各架构 SDK 打包 → 清单校验；`publish` 勾选且在 `main`、上游 assemble 成功后，发布**正式 Release**（published，非草稿、非预发布），不覆盖同名已发布版本。
-- 其余工作流：`publish-openwrt-artifact.yml`（复用已验证产物发布）、`repository.yml`（仓库 / Docker 相关）。
+- 其余工作流：`publish-openwrt-artifact.yml`（复用已验证产物发布）、`core-upstream.yml`（每天检查 sing-box / mihomo 稳定版并验证候选内核，手动 `publish` 或仓库变量 `NAILINK_AUTO_CORE_UPDATES=true` 时发布内核更新）、`repository.yml`（仓库 / Docker 相关）。
 
 ### 7. 本次故障与兜底记录（0.6.95）
 
