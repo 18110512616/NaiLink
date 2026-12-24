@@ -13,6 +13,10 @@
 
 > 各改动在源码中的具体位置、后端补丁与打包层结构，见文末[改造地图](#改造地图重新对接上游时从哪下手)。
 
+## 0.6.99 修复 CI 候选内核校验夹具
+
+修复定时跟随上游内核时 `verify-candidate` 校验失败（`checksum_failed`）：首装夹具此前直接拿候选归档去比对代码里写死的已发布内核哈希，版本一更新必然不符。改回上游做法——`core-upstream.py install-archive` 从安装夹具缓存 / 已发布 Release 解析被钉住的 mihomo 归档，与候选内核目录隔离；`build-universal.py` 的 `core_files` 增加按引擎 / 架构过滤。
+
 ## 0.6.98 同步上游 0.6.94
 
 合并上游 `slobys/NaiLink` 0.6.94 的稳定内核跟踪与在线内核更新能力，保留本分支已有精简与修复：
@@ -73,7 +77,7 @@ nl=$(uclient-fetch -O- https://raw.githubusercontent.com/18110512616/NaiLink/mai
 curl -fsSL https://raw.githubusercontent.com/18110512616/NaiLink/main/openwrt/install.sh | sh -s -- --install
 ```
 
-本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.98) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
+本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.99) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
 
 兼容性、内存占用与故障排查可参考仓内文档：[OpenWrt 说明](openwrt/README.md) · [验证记录](openwrt/VALIDATION.md) · [普通 Linux / Docker](docs/getting-started.md)。
 
