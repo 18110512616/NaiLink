@@ -1,4 +1,4 @@
-name: OpenWrt plugin
+name: Nailink
 
 on:
   pull_request:
