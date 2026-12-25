@@ -21,6 +21,7 @@
 - daed 的 core manager 要求 core state 目录必须 `0700`，构造阶段就判定 unsafe 退出，procd 连续 10 次后 crash loop
 - 现在把 `cores` 并进 `daed.init` 的 `mkdir` / `chmod 700` 清单：它先存在且 `0700`，`prepare-luci` 的 `MkdirAll` 对已存在目录不改权限，检查即通过
 - 已装旧版的手动兜底：`chmod 700 /etc/daed/cores && /etc/init.d/daed restart`
+- `openwrt/install.sh` 的默认 `release` 同步指向 `openwrt-v0.6.100`：CI 的 `check-version` 要求 `openwrt/Makefile` 的 `PKG_VERSION` 与 install.sh 的 `release` 完全一致，漏改其中一处会直接判 `Release version differs from source or installer`
 
 ## 0.6.99 修复 CI 候选内核校验夹具
 
@@ -86,7 +87,7 @@ nl=$(uclient-fetch -O- https://raw.githubusercontent.com/18110512616/NaiLink/mai
 curl -fsSL https://raw.githubusercontent.com/18110512616/NaiLink/main/openwrt/install.sh | sh -s -- --install
 ```
 
-本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.99) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
+本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.100) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
 
 兼容性、内存占用与故障排查可参考仓内文档：[OpenWrt 说明](openwrt/README.md) · [验证记录](openwrt/VALIDATION.md) · [普通 Linux / Docker](docs/getting-started.md)。
 
