@@ -13,6 +13,15 @@
 
 > 各改动在源码中的具体位置、后端补丁与打包层结构，见文末[改造地图](#改造地图重新对接上游时从哪下手)。
 
+## 0.6.100 修 daed 首启时 core state 目录权限（`unsafe_core_state`）
+
+`/etc/init.d/daed` 起来了但 `:2023` 不监听、`logread` 反复 `fatal: Core state unavailable: unsafe_core_state`，根因不是 eBPF/BTF：
+
+- 启动顺序是 `mkdir /etc/daed` → `chmod 700 /etc/daed` → `daed prepare-luci` → `daed run`，而 `/etc/daed/cores` 是 `prepare-luci` 才现建的（Go `MkdirAll` 默认 0755；ipk 内并不带 `/etc/daed` 目录，所以也别指望打包权限）
+- daed 的 core manager 要求 core state 目录必须 `0700`，构造阶段就判定 unsafe 退出，procd 连续 10 次后 crash loop
+- 现在把 `cores` 并进 `daed.init` 的 `mkdir` / `chmod 700` 清单：它先存在且 `0700`，`prepare-luci` 的 `MkdirAll` 对已存在目录不改权限，检查即通过
+- 已装旧版的手动兜底：`chmod 700 /etc/daed/cores && /etc/init.d/daed restart`
+
 ## 0.6.99 修复 CI 候选内核校验夹具
 
 修复定时跟随上游内核时 `verify-candidate` 校验失败（`checksum_failed`）：首装夹具此前直接拿候选归档去比对代码里写死的已发布内核哈希，版本一更新必然不符。改回上游做法——`core-upstream.py install-archive` 从安装夹具缓存 / 已发布 Release 解析被钉住的 mihomo 归档，与候选内核目录隔离；`build-universal.py` 的 `core_files` 增加按引擎 / 架构过滤。
