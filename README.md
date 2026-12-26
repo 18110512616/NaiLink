@@ -13,6 +13,14 @@
 
 > 各改动在源码中的具体位置、后端补丁与打包层结构，见文末[改造地图](#改造地图重新对接上游时从哪下手)。
 
+## 0.6.101 修 daed 首启时 geodata 规则目录权限（`unsafe geodata recovery directory`）
+
+`:2023` 不监听、procd crash loop，`/var/log/daed/daed.log` 反复 `fatal: dae.Run: unsafe geodata recovery directory`，但 BTF / 架构 / 规则数据检查全绿，根因不是 eBPF / 内核：
+
+- `/etc/daed/geodata` 及其 `data-*` 批次目录由 Go `MkdirAll` 以默认 0755 创建，而 geodata 安全检查只接受 0700（组 / 其他位清零），启动恢复阶段就判 unsafe 退出。
+- 现在把 `geodata` 并进 `daed.init` 的 `mkdir` / `chmod 700` 清单，并循环把已有 `data-*` 批次目录设 700、文件 600；`MkdirAll` 对已存在目录不改权限，先建 0700 即通过检查。
+- 已装旧版手动兜底：`chmod 700 /etc/daed/geodata /etc/daed/geodata/data-* && chmod 600 /etc/daed/geodata/data-*/* && /etc/init.d/daed restart`。
+
 ## 0.6.100 修 daed 首启时 core state 目录权限（`unsafe_core_state`）
 
 `/etc/init.d/daed` 起来了但 `:2023` 不监听、`logread` 反复 `fatal: Core state unavailable: unsafe_core_state`，根因不是 eBPF/BTF：
@@ -87,7 +95,7 @@ nl=$(uclient-fetch -O- https://raw.githubusercontent.com/18110512616/NaiLink/mai
 curl -fsSL https://raw.githubusercontent.com/18110512616/NaiLink/main/openwrt/install.sh | sh -s -- --install
 ```
 
-本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.100) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
+本 fork 的安装包由仓库 GitHub Actions（`openwrt.yml`）构建，产物在对应运行的 Artifact 或 [Release](https://github.com/18110512616/NaiLink/releases/tag/openwrt-v0.6.101) 中；后台更新检测也指向本仓库。更新前会备份并保留节点、订阅、群组与配置；卸载备份保留在 `/root/daed-backups`。
 
 兼容性、内存占用与故障排查可参考仓内文档：[OpenWrt 说明](openwrt/README.md) · [验证记录](openwrt/VALIDATION.md) · [普通 Linux / Docker](docs/getting-started.md)。
 

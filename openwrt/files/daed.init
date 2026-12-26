@@ -45,8 +45,16 @@ start_service() {
 	# 而 core manager 只接受 0700，否则构造阶段直接 fatal：
 	# "Core state unavailable: unsafe_core_state" —— procd crash loop，2023 端口不监听。
 	# MkdirAll 对已存在目录不改权限，所以先建 0700 即可通过检查。
-	mkdir -p /etc/daed /etc/daed/cores /var/log/daed /var/run/daed
-	chmod 700 /etc/daed /etc/daed/cores /var/log/daed /var/run/daed
+	# geodata 规则数据目录同理：Go MkdirAll 默认 0755，而 geodata 安全检查只接受
+	# 0700（组/其他位清零），否则启动即 fatal：
+	# "dae.Run: unsafe geodata recovery directory" —— procd crash loop（0.6.100 真机实测）。
+	mkdir -p /etc/daed /etc/daed/cores /etc/daed/geodata /var/log/daed /var/run/daed
+	chmod 700 /etc/daed /etc/daed/cores /etc/daed/geodata /var/log/daed /var/run/daed
+	for d in /etc/daed/geodata/data-*; do
+		[ -d "$d" ] || continue
+		chmod 700 "$d"
+		chmod 600 "$d"/* 2>/dev/null
+	done
 	/usr/bin/daed prepare-luci --config /etc/daed || return 1
 	procd_open_instance main
 	procd_set_param command /usr/bin/daed run --config /etc/daed --listen "$listen" \
